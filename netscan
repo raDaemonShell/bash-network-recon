@@ -1,0 +1,262 @@
+#!/usr/bin/env bash
+# =============================================================================
+#  netscan — modular network reconnaissance toolkit in pure Bash
+#
+#  Host discovery (ARP / ICMP / TCP-ping), parallel TCP connect scanning with
+#  banner grabbing, optional nmap service detection, multi-format reporting
+#  (TXT / JSON / CSV / HTML) and scan-to-scan change detection.
+#
+#  Only scan networks you own or have explicit written permission to test.
+# =============================================================================
+set -o nounset
+set -o pipefail
+
+NETSCAN_VERSION="2.0.0"
+NETSCAN_HOME="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)"
+export NETSCAN_VERSION NETSCAN_HOME
+
+# shellcheck source=lib/core.sh
+source "$NETSCAN_HOME/lib/core.sh"
+core::require_bash
+for _mod in config target ports pool probe discovery portscan report deps menu; do
+    # shellcheck source=/dev/null
+    source "$NETSCAN_HOME/lib/${_mod}.sh"
+done
+unset _mod
+
+usage() {
+    cat <<EOF
+${C_BOLD}netscan ${NETSCAN_VERSION}${C_RESET} — modular network scanner
+
+${C_BOLD}USAGE${C_RESET}
+  netscan [command] [options] [targets...]
+
+${C_BOLD}COMMANDS${C_RESET}
+  scan        Discover live hosts, then port-scan them         (default)
+  discover    Host discovery only
+  ports       Port-scan targets directly, skipping discovery
+  diff A B    Compare two report directories
+  config      Print the effective configuration
+  doctor      Check dependencies and environment
+  menu        Interactive menu                                 (default with no args)
+
+${C_BOLD}TARGETING${C_RESET}
+  -t, --targets SPEC     IPs, CIDRs, ranges, hostnames, @file   (repeatable)
+  -x, --exclude SPEC     Addresses to skip
+  -p, --ports SPEC       e.g. 22,80,8000-8100 or a profile:
+                         top20 top100 web db windows remote all
+  -m, --method METHOD    Discovery: auto | arp | icmp | tcp
+  -i, --interface IFACE  Interface for ARP discovery
+
+${C_BOLD}PERFORMANCE${C_RESET}
+  -T, --threads N        Concurrent probes            (default ${CFG_THREADS})
+  -w, --timeout SEC      Per-probe timeout            (default ${CFG_TIMEOUT})
+  -r, --retries N        Retries for filtered ports   (default ${CFG_RETRIES})
+      --rate MS          Delay between probe launches (default ${CFG_RATE_LIMIT_MS})
+
+${C_BOLD}DETECTION${C_RESET}
+      --no-banner        Disable banner grabbing
+      --nmap             Run nmap -sV on discovered open ports
+      --show-all         Record closed/filtered ports too
+
+${C_BOLD}OUTPUT${C_RESET}
+  -o, --output DIR       Report directory             (default ${CFG_REPORT_DIR})
+  -f, --format LIST      txt,json,csv,html            (default ${CFG_REPORT_FORMATS})
+      --diff             Show changes versus the previous scan
+      --json             Print the JSON report to stdout when done
+  -c, --config FILE      Alternate config file
+  -y, --yes              Don't prompt for confirmation
+  -q, --quiet            Errors only        -v, --verbose   Debug logging
+      --no-color         Disable colours    -V, --version   -h, --help
+
+${C_BOLD}EXAMPLES${C_RESET}
+  netscan 192.168.1.0/24
+  netscan scan -t 10.0.0.1-50 -p web,db --nmap --diff
+  netscan ports -t server.lan -p 1-1024 -T 200 -f json --json | jq .summary
+  netscan discover -t 192.168.18.0/24 -m arp -i wlan0
+
+${C_BOLD}EXIT CODES${C_RESET}
+  0 ok · 1 changes detected (--diff) · 64 usage · 65 bad input
+  69 missing dependency · 77 permission · 78 config · 130 interrupted
+EOF
+}
+
+# -----------------------------------------------------------------------------
+# Argument parsing
+# -----------------------------------------------------------------------------
+parse_args() {
+    COMMAND=""
+    TARGETS=()
+    PORT_SPEC=""
+    OPT_NMAP=0; OPT_DIFF=0; OPT_JSON=0
+    CONFIG_FILE="$NETSCAN_HOME/config/netscan.conf"
+    local -a cli_overrides=()
+
+    # Pre-pass: config file and colour flags must apply before anything else.
+    local i
+    for (( i = 1; i <= $#; i++ )); do
+        case "${!i}" in
+            -c|--config) (( i++ )); CONFIG_FILE="${!i:-}" ;;
+            --config=*)  CONFIG_FILE="${!i#*=}" ;;
+            --no-color)  NETSCAN_COLOR=never ;;
+        esac
+    done
+    core::init_colors
+    config::defaults
+    config::load_file "$CONFIG_FILE"
+    config::load_env
+
+    need() { [[ $# -ge 2 && -n "$2" ]] || die "$E_USAGE" "Option $1 requires a value"; }
+
+    while (( $# )); do
+        case "$1" in
+            scan|discover|ports|config|doctor|menu)
+                [[ -z "$COMMAND" ]] && COMMAND="$1" || TARGETS+=("$1") ;;
+            diff)
+                COMMAND="diff"; shift
+                (( $# >= 2 )) || die "$E_USAGE" "diff needs two report directories"
+                DIFF_A="$1"; DIFF_B="$2"; shift ;;
+            -t|--targets)   need "$@"; TARGETS+=("$2"); shift ;;
+            -x|--exclude)   need "$@"; cli_overrides+=("EXCLUDE=$2"); shift ;;
+            -p|--ports)     need "$@"; PORT_SPEC="$2"; shift ;;
+            -m|--method)    need "$@"; cli_overrides+=("DISCOVERY_METHOD=$2"); shift ;;
+            -i|--interface) need "$@"; cli_overrides+=("INTERFACE=$2"); shift ;;
+            -T|--threads)   need "$@"; cli_overrides+=("THREADS=$2"); shift ;;
+            -w|--timeout)   need "$@"; cli_overrides+=("TIMEOUT=$2"); shift ;;
+            -r|--retries)   need "$@"; cli_overrides+=("RETRIES=$2"); shift ;;
+            --rate)         need "$@"; cli_overrides+=("RATE_LIMIT_MS=$2"); shift ;;
+            -o|--output)    need "$@"; cli_overrides+=("REPORT_DIR=$2"); shift ;;
+            -f|--format)    need "$@"; cli_overrides+=("REPORT_FORMATS=$2"); shift ;;
+            -c|--config)    shift ;;
+            --config=*|--no-color) ;;
+            --no-banner)    cli_overrides+=("BANNER_GRAB=false") ;;
+            --nmap)         OPT_NMAP=1 ;;
+            --show-all)     export NETSCAN_SHOW_ALL=1 ;;
+            --diff)         OPT_DIFF=1 ;;
+            --json)         OPT_JSON=1 ;;
+            -y|--yes)       export NETSCAN_ASSUME_YES=1 ;;
+            -q|--quiet)     export NETSCAN_QUIET=1 ;;
+            -v|--verbose)   cli_overrides+=("LOG_LEVEL=DEBUG") ;;
+            -V|--version)   printf 'netscan %s\n' "$NETSCAN_VERSION"; exit 0 ;;
+            -h|--help)      usage; exit 0 ;;
+            --)             shift; TARGETS+=("$@"); break ;;
+            -*)             die "$E_USAGE" "Unknown option: $1 (see --help)" ;;
+            *)              TARGETS+=("$1") ;;
+        esac
+        shift
+    done
+
+    local kv
+    for kv in "${cli_overrides[@]+"${cli_overrides[@]}"}"; do config::set "${kv%%=*}" "${kv#*=}"; done
+    export NETSCAN_LOG_LEVEL="$CFG_LOG_LEVEL"
+    (( CFG_THREADS >= 1 && CFG_THREADS <= 1024 )) || die "$E_CONFIG" "THREADS must be 1-1024"
+
+    if [[ -z "$COMMAND" ]]; then
+        if (( ${#TARGETS[@]} )); then COMMAND=scan; else COMMAND=menu; fi
+    fi
+    [[ -z "$PORT_SPEC" ]] && PORT_SPEC="$CFG_DEFAULT_PORTS"
+
+    # Pin relative output paths to absolute ones so later cd's can't move them.
+    [[ "$CFG_REPORT_DIR" == /* ]] || CFG_REPORT_DIR="$PWD/$CFG_REPORT_DIR"
+    [[ "$CFG_LOG_DIR"    == /* ]] || CFG_LOG_DIR="$PWD/$CFG_LOG_DIR"
+    return 0
+}
+
+# -----------------------------------------------------------------------------
+# Scan pipeline
+# -----------------------------------------------------------------------------
+prepare_scan() {
+    deps::check_required
+    core::init_workspace
+    mkdir -p "$CFG_LOG_DIR" "$CFG_REPORT_DIR"
+    SCAN_ID="scan_$(core::timestamp)_$$"
+    export NETSCAN_LOG_FILE="$CFG_LOG_DIR/netscan.log"
+    SCAN_START_MS="$(core::now_epoch_ms)"
+    SCAN_START_ISO="$(date '+%Y-%m-%dT%H:%M:%S%z')"
+    log::debug "=== $SCAN_ID: netscan $COMMAND ${TARGETS[*]-}"
+
+    (( ${#TARGETS[@]} )) || die "$E_USAGE" "No targets specified (try: netscan 192.168.1.0/24)"
+    SCAN_TARGET_SPEC="${TARGETS[*]}"
+    target::expand "${TARGETS[@]}" > "$NETSCAN_TMP/targets.txt" || exit "$E_DATAERR"
+    SCAN_TARGET_COUNT="$(grep -c . "$NETSCAN_TMP/targets.txt" || true)"
+    (( SCAN_TARGET_COUNT )) || die "$E_DATAERR" "Target list is empty after exclusions"
+    target::check_scope "$NETSCAN_TMP/targets.txt"
+
+    SCAN_PORT_SPEC="$PORT_SPEC"
+    ports::load_services "$NETSCAN_HOME/data/services.tsv"
+    ports::expand "$PORT_SPEC" > "$NETSCAN_TMP/ports.txt" || exit "$E_DATAERR"
+    SCAN_PORT_COUNT="$(grep -c . "$NETSCAN_TMP/ports.txt")"
+
+    log::info "${C_BOLD}netscan ${NETSCAN_VERSION}${C_RESET} — ${SCAN_TARGET_COUNT} target(s), ${SCAN_PORT_COUNT} port(s)"
+}
+
+finish_scan() {
+    SCAN_END_MS="$(core::now_epoch_ms)"
+    [[ -f "$NETSCAN_TMP/ports.tsv" ]] || : > "$NETSCAN_TMP/ports.tsv"
+    report::write
+    local rc=0
+    if (( OPT_DIFF )); then
+        report::diff "${REPORT_PREVIOUS:-/nonexistent}" "$REPORT_DIR_CURRENT" || rc=1
+    fi
+    if (( OPT_JSON )) && [[ -f "$REPORT_DIR_CURRENT/scan.json" ]]; then
+        cat "$REPORT_DIR_CURRENT/scan.json"
+    elif [[ "${NETSCAN_QUIET:-0}" != 1 && -f "$REPORT_DIR_CURRENT/summary.txt" ]]; then
+        printf '\n' >&2; cat "$REPORT_DIR_CURRENT/summary.txt" >&2
+    fi
+    log::info "Finished in $(( (SCAN_END_MS - SCAN_START_MS) / 1000 ))s"
+    return "$rc"
+}
+
+cmd_scan() {
+    prepare_scan
+    SCAN_DISCOVERY="$CFG_DISCOVERY_METHOD"
+    discovery::run "$NETSCAN_TMP/targets.txt"
+    cut -f1 "$NETSCAN_TMP/hosts.tsv" > "$NETSCAN_TMP/live.txt"
+    portscan::run "$NETSCAN_TMP/live.txt" "$NETSCAN_TMP/ports.txt"
+    (( OPT_NMAP )) && portscan::nmap_enrich
+    finish_scan
+}
+
+cmd_discover() {
+    prepare_scan
+    SCAN_DISCOVERY="$CFG_DISCOVERY_METHOD"; SCAN_PORT_SPEC="none"; SCAN_PORT_COUNT=0
+    discovery::run "$NETSCAN_TMP/targets.txt"
+    finish_scan
+}
+
+cmd_ports() {
+    prepare_scan
+    SCAN_DISCOVERY="skipped (-Pn)"
+    # Treat every target as up; keep only those with an open port as hosts.
+    portscan::run "$NETSCAN_TMP/targets.txt" "$NETSCAN_TMP/ports.txt"
+    (( OPT_NMAP )) && portscan::nmap_enrich
+    local ip
+    cut -f1 "$NETSCAN_TMP/ports.tsv" | sort -u -t. -k1,1n -k2,2n -k3,3n -k4,4n \
+        | while IFS= read -r ip; do
+              printf '%s\tconnect\t-\t-\t%s\n' "$ip" "$(probe::rdns "$ip")"
+          done > "$NETSCAN_TMP/hosts.tsv"
+    finish_scan
+}
+
+cmd_diff() {
+    core::init_colors
+    [[ -d "$DIFF_A" && -d "$DIFF_B" ]] || die "$E_USAGE" "diff: both arguments must be report directories"
+    local tmp; tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+    cp "$DIFF_B/ports.tsv" "$tmp/" 2>/dev/null || die "$E_DATAERR" "No ports.tsv in $DIFF_B"
+    report::diff "$DIFF_A" "$tmp"
+}
+
+main() {
+    parse_args "$@"
+    case "$COMMAND" in
+        scan)     cmd_scan ;;
+        discover) cmd_discover ;;
+        ports)    cmd_ports ;;
+        diff)     cmd_diff ;;
+        config)   printf 'config file: %s\n\n' "$CONFIG_FILE"; config::dump ;;
+        doctor)   deps::doctor ;;
+        menu)     menu::run ;;
+    esac
+}
+
+main "$@"

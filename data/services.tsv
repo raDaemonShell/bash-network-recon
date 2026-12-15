@@ -1,0 +1,114 @@
+# port	protocol	service	description
+7	tcp	echo	Echo
+20	tcp	ftp-data	FTP data
+21	tcp	ftp	File Transfer Protocol
+22	tcp	ssh	Secure Shell
+23	tcp	telnet	Telnet (cleartext)
+25	tcp	smtp	Simple Mail Transfer
+26	tcp	rsftp	RSFTP
+37	tcp	time	Time protocol
+53	tcp	domain	DNS
+79	tcp	finger	Finger
+80	tcp	http	HTTP
+81	tcp	http-alt	HTTP alternate
+88	tcp	kerberos	Kerberos
+106	tcp	pop3pw	POP3 password
+110	tcp	pop3	POP3
+111	tcp	rpcbind	ONC RPC portmapper
+113	tcp	ident	Ident
+119	tcp	nntp	NNTP
+135	tcp	msrpc	Microsoft RPC
+139	tcp	netbios-ssn	NetBIOS session
+143	tcp	imap	IMAP
+144	tcp	news	NeWS
+179	tcp	bgp	BGP
+199	tcp	smux	SNMP multiplexer
+389	tcp	ldap	LDAP
+427	tcp	svrloc	Service Location
+443	tcp	https	HTTP over TLS
+444	tcp	snpp	SNPP
+445	tcp	microsoft-ds	SMB over TCP
+465	tcp	smtps	SMTP over TLS
+513	tcp	login	rlogin
+514	tcp	shell	rsh
+515	tcp	printer	LPD
+543	tcp	klogin	Kerberos login
+544	tcp	kshell	Kerberos shell
+548	tcp	afp	Apple Filing Protocol
+554	tcp	rtsp	RTSP
+587	tcp	submission	Mail submission
+631	tcp	ipp	Internet Printing Protocol
+636	tcp	ldaps	LDAP over TLS
+646	tcp	ldp	Label Distribution Protocol
+873	tcp	rsync	rsync
+990	tcp	ftps	FTP over TLS
+993	tcp	imaps	IMAP over TLS
+995	tcp	pop3s	POP3 over TLS
+1025	tcp	nfs-or-iis	Windows RPC
+1026	tcp	lsa-or-nterm	Windows RPC
+1027	tcp	iis	Windows RPC
+1028	tcp	unknown	Windows RPC
+1029	tcp	ms-lsa	Windows RPC
+1080	tcp	socks	SOCKS proxy
+1110	tcp	nfsd-status	NFS status
+1433	tcp	ms-sql-s	Microsoft SQL Server
+1521	tcp	oracle	Oracle TNS
+1720	tcp	h323q931	H.323
+1723	tcp	pptp	PPTP VPN
+1755	tcp	wms	Windows Media
+1883	tcp	mqtt	MQTT
+1900	tcp	upnp	UPnP
+2000	tcp	cisco-sccp	Cisco SCCP
+2001	tcp	dc	DC
+2049	tcp	nfs	NFS
+2121	tcp	ccproxy-ftp	FTP proxy
+2375	tcp	docker	Docker API (unencrypted)
+2376	tcp	docker-s	Docker API (TLS)
+2717	tcp	pn-requester	PN requester
+3000	tcp	ppp	Dev web servers
+3128	tcp	squid-http	Squid proxy
+3306	tcp	mysql	MySQL / MariaDB
+3389	tcp	ms-wbt-server	Remote Desktop (RDP)
+3986	tcp	mapper-ws_ethd	Mapper
+4899	tcp	radmin	Radmin
+5000	tcp	upnp	UPnP / dev web
+5009	tcp	airport-admin	AirPort admin
+5051	tcp	ida-agent	IDA agent
+5060	tcp	sip	SIP
+5101	tcp	admdog	admdog
+5190	tcp	aol	AIM
+5357	tcp	wsdapi	Web Services for Devices
+5432	tcp	postgresql	PostgreSQL
+5631	tcp	pcanywheredata	pcAnywhere
+5666	tcp	nrpe	Nagios NRPE
+5800	tcp	vnc-http	VNC over HTTP
+5900	tcp	vnc	VNC
+5985	tcp	wsman	WinRM HTTP
+5986	tcp	wsmans	WinRM HTTPS
+6000	tcp	x11	X11
+6001	tcp	x11-1	X11
+6379	tcp	redis	Redis
+6646	tcp	unknown	unknown
+7070	tcp	realserver	RealServer
+8000	tcp	http-alt	HTTP alternate
+8008	tcp	http	HTTP
+8009	tcp	ajp13	Apache JServ
+8080	tcp	http-proxy	HTTP proxy / alt
+8081	tcp	blackice-icecap	HTTP alt
+8443	tcp	https-alt	HTTPS alternate
+8888	tcp	sun-answerbook	HTTP alt
+9000	tcp	cslistener	PHP-FPM / misc
+9090	tcp	zeus-admin	Admin consoles
+9100	tcp	jetdirect	Raw printing
+9200	tcp	elasticsearch	Elasticsearch
+9999	tcp	abyss	Abyss
+10000	tcp	snet-sensor-mgmt	Webmin
+11211	tcp	memcached	Memcached
+27017	tcp	mongodb	MongoDB
+32768	tcp	filenet-tms	FileNet
+49152	tcp	unknown	Windows RPC dynamic
+49153	tcp	unknown	Windows RPC dynamic
+49154	tcp	unknown	Windows RPC dynamic
+49155	tcp	unknown	Windows RPC dynamic
+49156	tcp	unknown	Windows RPC dynamic
+49157	tcp	unknown	Windows RPC dynamic
