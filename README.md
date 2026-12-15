@@ -6,6 +6,11 @@
 
 A modular network reconnaissance toolkit written in pure Bash. netscan finds live hosts, scans their TCP ports in parallel, grabs and fingerprints service banners, and writes reports in TXT, JSON, CSV and HTML. It can also compare scans over time to show which ports opened or closed.
 
+<p align="center">
+  <img src="docs/images/html-report.png" alt="netscan HTML report showing open ports, services, risk ratings and banners" width="800">
+  <br><sub>Sample HTML report from a loopback test scan</sub>
+</p>
+
 > **Legal notice:** Only scan networks you own or have explicit written permission to test. netscan asks for confirmation before it scans any public (non-RFC 1918) address.
 
 ---
