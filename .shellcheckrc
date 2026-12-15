@@ -1,0 +1,6 @@
+# Globals (CFG_*, SCAN_*, colours) are shared between sourced modules, which
+# shellcheck cannot follow across our dynamic `source` loop.
+disable=SC2034
+# CONFIG_SCHEMA enum values legitimately contain commas.
+disable=SC2054
+external-sources=true

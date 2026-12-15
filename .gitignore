@@ -1,0 +1,11 @@
+# Scan output contains IPs, MAC addresses and banners from real networks —
+# never commit it.
+reports/
+logs/
+*.log
+
+# Editors / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
